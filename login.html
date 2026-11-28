@@ -45,10 +45,18 @@ td:last-child{text-align:right;color:var(--fg);font-family:ui-monospace,monospac
 <script>const $ = (id) => document.getElementById(id);
 const msg = (t, ok) => { const m = $('msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'err'); };
 
+// 面板页面地址是 /_panel，浏览器会把末段当成"文件名"，
+// 于是 fetch('api/login') 会解析成 /api/login 而不是 /_panel/api/login，直接 500。
+// 所以路径一律从 location.pathname 推出面板目录，再拼绝对路径。
+const base = (() => {
+  const p = location.pathname.replace(/\/+$/, '');
+  return p + '/';
+})();
+
 async function api(path, opt) {
   let res;
   try {
-    res = await fetch(path, { credentials: 'same-origin', ...opt });
+    res = await fetch(base + path, { credentials: 'same-origin', ...opt });
   } catch (e) {
     throw Object.assign(new Error('net'), { phase: 'net' });
   }
