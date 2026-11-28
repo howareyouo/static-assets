@@ -36,7 +36,7 @@ td:last-child{text-align:right;color:var(--fg);font-family:ui-monospace,monospac
   <div class="card">
     <form id="login-form">
       <label for="password">访问口令</label>
-      <input id="password" type="password" autocomplete="current-password" required>
+      <input id="password" type="password" autocomplete="off" required>
       <button id="login-btn" type="submit">继续</button>
       <div id="msg" class="msg"></div>
     </form>
@@ -46,8 +46,14 @@ td:last-child{text-align:right;color:var(--fg);font-family:ui-monospace,monospac
 const msg = (t, ok) => { const m = $('msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'err'); };
 
 async function api(path, opt) {
-  const res = await fetch(path, { credentials: 'same-origin', ...opt });
-  const data = await res.json().catch(() => ({}));
+  let res;
+  try {
+    res = await fetch(path, { credentials: 'same-origin', ...opt });
+  } catch (e) {
+    throw Object.assign(new Error('net'), { phase: 'net' });
+  }
+  const data = await res.json().catch(() => null);
+  if (data === null) throw Object.assign(new Error('bad-response'), { phase: 'parse', status: res.status });
   if (!res.ok) throw Object.assign(new Error(data.error || res.status), { data, status: res.status });
   return data;
 }
@@ -57,12 +63,17 @@ if ($('login-form')) {
     e.preventDefault();
     const btn = $('login-btn'); btn.disabled = true;
     try {
+      const pw = $('password').value.trim();
       await api('api/login', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ password: $('password').value }) });
+        body: JSON.stringify({ password: pw }) });
       location.reload();
     } catch (err) {
       const wait = err.data && err.data.retryAfter;
-      msg(wait ? '尝试过多，请 ' + wait + ' 秒后再试' : '口令不正确', false);
+      const text = err.phase === 'net' ? '网络错误，请检查连接后重试'
+        : err.phase === 'parse' ? '服务端返回异常（HTTP ' + err.status + '）'
+        : wait ? '尝试过多，请 ' + wait + ' 秒后再试'
+        : '口令不正确（长度 ' + $('password').value.trim().length + '）';
+      msg(text, false);
       btn.disabled = false;
     }
   });
